@@ -1,4 +1,5 @@
 from flask import Flask, render_template, request, redirect, url_for, send_file, flash
+from werkzeug.utils import secure_filename
 import pandas as pd
 import calendar
 from datetime import datetime
@@ -6,9 +7,11 @@ from sklearn.cluster import KMeans
 from sklearn.preprocessing import StandardScaler
 from fpdf import FPDF
 import os
+import secrets
 
 app = Flask(__name__)
-app.secret_key = 'your_secure_secret_key'  # Cambia questa chiave con una sicura
+app.secret_key = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
+app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
 
 # Configurazione della cartella di upload
 UPLOAD_FOLDER = 'uploads'
@@ -104,13 +107,14 @@ def create_groups():
             flash("Mese, anno e giorno personalizzato devono essere numeri validi.", "error")
             return redirect(url_for('create_groups'))
 
-        filepath = os.path.join(app.config['UPLOAD_FOLDER'], file.filename)
+        filepath = os.path.join(app.config['UPLOAD_FOLDER'], secure_filename(file.filename))
         file.save(filepath)
 
         try:
             data = pd.read_excel(filepath)
-        except Exception as e:
-            flash(f"Errore nella lettura del file Excel: {e}", "error")
+        except Exception:
+            app.logger.exception("Unable to read uploaded Excel file")
+            flash("Errore nella lettura del file Excel.", "error")
             return redirect(url_for('create_groups'))
 
         required_columns = {'Nome', 'Cognome', 'Disponibilità', 'Esperienza', 'Preferenze'}
@@ -123,8 +127,9 @@ def create_groups():
         try:
             users, model, scaler = addestra_modello(users)
             assegnazioni = genera_calendario(mese, anno, users, giorno_personalizzato)
-        except Exception as e:
-            flash(f"Errore durante l'elaborazione dei dati: {e}", "error")
+        except Exception:
+            app.logger.exception("Unable to process uploaded calendar data")
+            flash("Errore durante l'elaborazione dei dati.", "error")
             return redirect(url_for('create_groups'))
 
         # Processiamo gli avvisi: ogni riga diventa un avviso
@@ -202,14 +207,6 @@ def create_preparation():
         vangelo_riferimento = request.form.get('vangelo_riferimento', '')
         vangelo_lettura = request.form.get('vangelo_lettura', '')
         ambientale = request.form.get('ambientale', '')
-
-        # Debug: stampa i valori ricevuti dal form
-        print("Valori ricevuti dal form:")
-        print(f"Prima Lettura: {prima_riferimento}, {prima_ammonizzazione}, {prima_lettura}")
-        print(f"Seconda Lettura: {seconda_riferimento}, {seconda_ammonizzazione}, {seconda_lettura}")
-        print(f"Terza Lettura: {terza_riferimento}, {terza_ammonizzazione}, {terza_lettura}")
-        print(f"Vangelo: {vangelo_riferimento}, {vangelo_lettura}")
-        print(f"Ambientale: {ambientale}")
 
         # Generazione del PDF solo se almeno un campo è compilato
         if any([prima_riferimento, prima_ammonizzazione, prima_lettura,
@@ -361,4 +358,8 @@ def create_eucaristia():
 
 
 if __name__ == '__main__':
-    app.run(debug=True, host='0.0.0.0', port=5000)
+    app.run(
+        debug=os.environ.get('FLASK_DEBUG', '0') == '1',
+        host='127.0.0.1',
+        port=int(os.environ.get('PORT', '5000')),
+    )
