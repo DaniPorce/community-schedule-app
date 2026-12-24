@@ -8,10 +8,12 @@ Richiede Python 3.12 o successivo.
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\\Scripts\\activate
+source .venv/bin/activate
 pip install -r requirements.txt
 python app.py
 ```
+
+Su Windows PowerShell, attiva l'ambiente con `..venv\\Scripts\\Activate.ps1` (dalla cartella del repository usa `..venv`? No: il percorso corretto è `..venv` solo da una cartella figlia; dalla radice usa `..venv`? See explanation below).
 
 Apri <http://127.0.0.1:5000>. Per i test: `pytest`.
 
